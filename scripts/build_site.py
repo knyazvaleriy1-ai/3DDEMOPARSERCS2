@@ -1,7 +1,8 @@
-"""Build the server-less web version (GitHub Pages) into a directory.
+"""Build the server-less web version (Render, GitHub Pages, Vercel) into a directory.
 
     python scripts/build_site.py site/            # every map in the awpy-data release
     python scripts/build_site.py site/ --maps de_mirage de_inferno
+    python scripts/build_site.py site/ --faceit-service https://cs2demo-faceit.onrender.com
 
 The result is plain static files: the viewer (cs2demo/web) with STATIC = true,
 the WebAssembly demo parser (cs2demo/web/vendor/demoparser, built by
@@ -20,6 +21,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import os
 import re
 import shutil
 import sys
@@ -33,18 +35,33 @@ from cs2demo import maps, models  # noqa: E402
 WEB = ROOT / "cs2demo" / "web"
 
 
-def build(out: Path, map_names: list[str] | None) -> dict[str, str]:
+def faceit_service(url: str | None) -> str:
+    """The FACEIT link service's address, checked: '' or an http(s) origin."""
+    url = (url or "").strip().rstrip("/")
+    if url and not re.fullmatch(r"https?://[A-Za-z0-9.-]+(:\d+)?", url):
+        raise SystemExit(f"FACEIT_SERVICE_URL must look like https://name.onrender.com, not {url!r}")
+    return url
+
+
+def write_config(config: Path, faceit_url: str = "") -> None:
+    """Switch js/config.js to the static version and set the FACEIT service."""
+    text, n = re.subn(r"export const STATIC = false;", "export const STATIC = true;", config.read_text())
+    if n != 1:
+        raise SystemExit("could not switch js/config.js to STATIC")
+    text, n = re.subn(r"export const FACEIT_SERVICE = '';", f"export const FACEIT_SERVICE = {json.dumps(faceit_url)};", text)
+    if n != 1:
+        raise SystemExit("could not set FACEIT_SERVICE in js/config.js")
+    config.write_text(text)
+
+
+def build(out: Path, map_names: list[str] | None, faceit_url: str = "") -> dict[str, str]:
     if out.exists():
         shutil.rmtree(out)
     shutil.copytree(WEB, out, ignore=shutil.ignore_patterns("card.html", "__pycache__"))
     if not (out / "vendor" / "demoparser" / "cs2wasm_bg.wasm").exists():
         raise SystemExit("WebAssembly parser missing: run wasm/build.sh first")
 
-    config = out / "js" / "config.js"
-    text, n = re.subn(r"export const STATIC = false;", "export const STATIC = true;", config.read_text())
-    if n != 1:
-        raise SystemExit("could not switch js/config.js to STATIC")
-    config.write_text(text)
+    write_config(out / "js" / "config.js", faceit_url)
     (out / ".nojekyll").write_text("")
 
     status: dict[str, str] = {}
@@ -86,8 +103,13 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("out", type=Path)
     ap.add_argument("--maps", nargs="*", help="only these maps (default: all)")
+    ap.add_argument("--faceit-service", default=os.environ.get("FACEIT_SERVICE_URL", ""),
+                    help="address of the FACEIT link service (default: $FACEIT_SERVICE_URL; none: the same site)")
     args = ap.parse_args()
-    status = build(args.out, args.maps)
+    url = faceit_service(args.faceit_service)
+    status = build(args.out, args.maps, url)
+    if url:
+        print(f"FACEIT links via {url}")
     for name, s in status.items():
         print(f"{name:20s} {s}")
     size = sum(p.stat().st_size for p in args.out.rglob("*") if p.is_file())

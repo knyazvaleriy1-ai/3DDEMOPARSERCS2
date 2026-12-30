@@ -1,0 +1,69 @@
+# Render Blueprint for the web version (https://render.com/docs/blueprint-spec).
+# Render Dashboard → New → Blueprint → this repository, or the "Deploy to
+# Render" button in README. Two free services:
+#
+#  * cs2demo — the site: static files on Render's CDN, rebuilt on every push
+#    (scripts/build_static.sh; the map assets are downloaded during the build).
+#  * cs2demo-faceit — optional: resolves FACEIT match links with your FACEIT
+#    API key (scripts/faceit_server.mjs, around api/faceit.js). A free
+#    instance sleeps after 15 minutes without requests; the first link after
+#    that waits about a minute. Once it is up, put its address
+#    (https://cs2demo-faceit-….onrender.com) into the site's
+#    FACEIT_SERVICE_URL and redeploy the site.
+services:
+  - type: web
+    name: cs2demo
+    runtime: static
+    buildCommand: sh scripts/build_static.sh
+    staticPublishPath: ./dist
+    envVars:
+      # The site build needs no packages (don't pip install requirements.txt).
+      - key: SKIP_INSTALL_DEPS
+        value: "true"
+      # Address of cs2demo-faceit; leave empty for no FACEIT links.
+      - key: FACEIT_SERVICE_URL
+        sync: false
+    buildFilter:
+      ignoredPaths:
+        - tests/**
+        - docs/**
+        - wasm/**
+        - api/**
+        - scripts/faceit_server.mjs
+    headers:
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=86400, stale-while-revalidate=604800
+      - path: /vendor/*
+        name: Cache-Control
+        value: public, max-age=3600, stale-while-revalidate=86400
+      - path: /audio/*
+        name: Cache-Control
+        value: public, max-age=86400, stale-while-revalidate=604800
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+
+  - type: web
+    name: cs2demo-faceit
+    runtime: node
+    plan: free
+    buildCommand: "true" # no dependencies: node:http and fetch only
+    startCommand: node scripts/faceit_server.mjs
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Server-side key from developers.faceit.com (Downloads API access needed).
+      - key: FACEIT_API_KEY
+        sync: false
+      # Only if FACEIT gave the Downloads API access as a separate token.
+      - key: FACEIT_DOWNLOADS_TOKEN
+        sync: false
+      # Optional: only this site may use the service, e.g. https://cs2demo.onrender.com
+      - key: ALLOWED_ORIGINS
+        sync: false
+    buildFilter:
+      paths:
+        - api/**
+        - scripts/faceit_server.mjs

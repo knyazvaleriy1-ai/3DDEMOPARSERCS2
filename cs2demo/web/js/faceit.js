@@ -1,9 +1,12 @@
 // FACEIT matches by link. The demo's address comes from FACEIT's API, which
 // needs a secret key, so the link is resolved by a backend: the Python server
-// (/api/faceit, it also downloads and parses) or, for the web version on
-// Vercel, the api/faceit.js function (returns a signed link the browser
-// downloads; through the function itself when FACEIT's storage forbids it).
+// (/api/faceit, it also downloads and parses) or, for the web version, the
+// api/faceit.js handler — a small service next to the site on Render
+// (scripts/faceit_server.mjs, its address in config.js FACEIT_SERVICE), or a
+// function of the same site on Vercel. It returns a signed link the browser
+// downloads, or streams the file itself when FACEIT's storage forbids that.
 import { STATIC } from './backend.js';
+import { FACEIT_SERVICE } from './config.js';
 import { fetchJSON } from './util.js';
 
 const MATCH_RE = /\b1-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
@@ -14,19 +17,29 @@ export function faceitMatchId(text) {
   return m ? m[0].toLowerCase() : null;
 }
 
-const endpoint = () => (STATIC ? 'api/faceit' : '/api/faceit');
+const endpoint = () => (!STATIC ? '/api/faceit' : FACEIT_SERVICE ? `${FACEIT_SERVICE}/api/faceit` : 'api/faceit');
 
 let status = null;
-/** {available: a backend answers, configured: it has a FACEIT key}. */
+/**
+ * {available: a backend answers, configured: it has a FACEIT key, waking:
+ * a free Render instance is still starting (it sleeps when idle)}.
+ */
 export function faceitStatus() {
   if (!status) {
     status = (async () => {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 8000);
       try {
-        const res = await fetch(endpoint(), { headers: { Accept: 'application/json' } });
+        const res = await fetch(endpoint(), { headers: { Accept: 'application/json' }, signal: ctl.signal });
         const json = res.ok && /json/.test(res.headers.get('content-type') || '') ? await res.json() : null;
+        if (!json && FACEIT_SERVICE && STATIC) return { available: true, configured: true, waking: true };
         return { available: !!json, configured: !!json?.configured };
       } catch (_) {
+        // A separate service that doesn't answer yet is most likely waking up.
+        if (FACEIT_SERVICE && STATIC) return { available: true, configured: true, waking: true };
         return { available: false, configured: false };
+      } finally {
+        clearTimeout(timer);
       }
     })();
   }
@@ -46,7 +59,10 @@ export async function resolveMatch(id) {
   const json = /json/.test(res.headers.get('content-type') || '') ? await res.json().catch(() => null) : null;
   if (!res.ok || !json) {
     if (!json && res.status === 404) {
-      throw new Error(`Скачивание по ссылке работает в версии сайта на Vercel или на своём сервере. ${MANUAL_HINT}`);
+      throw new Error(`Скачивание по ссылке работает с сервисом FACEIT (Render, см. README) или на своём сервере. ${MANUAL_HINT}`);
+    }
+    if (!json && FACEIT_SERVICE) {
+      throw new Error(`Сервис FACEIT ещё просыпается (бесплатный сервер на Render засыпает без запросов) — повторите через минуту. ${MANUAL_HINT}`);
     }
     throw new Error(json?.error || `FACEIT: ошибка ${res.status}`);
   }

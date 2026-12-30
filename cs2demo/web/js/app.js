@@ -292,11 +292,12 @@ class App {
     if (st.configured) {
       note.innerHTML = `Демо скачается и откроется (FACEIT хранит демо около 30 дней). Можно просто вставить ссылку
         (Ctrl+V) в любом месте. Закладка для страницы матча: <a href="${esc(bookmarklet())}" class="link"
-        title="Перетащите на панель закладок и нажимайте на странице матча FACEIT">CS2 3D ▸</a>`;
+        title="Перетащите на панель закладок и нажимайте на странице матча FACEIT">CS2 3D ▸</a>${st.waking
+  ? '<br>Сервис FACEIT просыпается (бесплатный сервер засыпает без запросов): первая ссылка может занять до минуты.' : ''}`;
     } else if (st.available) {
-      note.textContent = `Для скачивания по ссылке нужен ключ FACEIT API на ${STATIC ? 'сайте (FACEIT_API_KEY в настройках Vercel)' : 'сервере (переменная FACEIT_API_KEY)'}. ${MANUAL_HINT}`;
+      note.textContent = `Для скачивания по ссылке нужен ключ FACEIT API на ${STATIC ? 'сервисе FACEIT (FACEIT_API_KEY в его настройках на Render)' : 'сервере (переменная FACEIT_API_KEY)'}. ${MANUAL_HINT}`;
     } else {
-      note.textContent = `Скачивание по ссылке работает в версии сайта на Vercel или на своём сервере. ${MANUAL_HINT}`;
+      note.textContent = `Скачивание по ссылке работает с сервисом FACEIT (Render, см. README) или на своём сервере. ${MANUAL_HINT}`;
     }
   }
 

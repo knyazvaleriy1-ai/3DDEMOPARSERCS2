@@ -1,5 +1,7 @@
-// FACEIT match link -> demo, for the web version on Vercel: the FACEIT API key
-// stays here, on the server (Vercel -> Settings -> Environment Variables).
+// FACEIT match link -> demo, for the web version: the FACEIT API key stays
+// here, on the server. On Render it runs in scripts/faceit_server.mjs (the
+// cs2demo-faceit service, render.yaml); on Vercel as a function of the site
+// (Settings -> Environment Variables).
 //
 //   GET /api/faceit                          {configured}
 //   GET /api/faceit?match=<link or id>       {match, demos: [{name, url, proxy}]}
@@ -112,7 +114,9 @@ async function handler(req, res) {
   const q = new URL(req.url, 'http://localhost').searchParams;
   if (!q.get('match')) return send(res, 200, { configured: !!apiKey() });
   if (!apiKey()) {
-    return send(res, 501, { error: 'На сайте не задан ключ FACEIT API: добавьте FACEIT_API_KEY в настройки Vercel' });
+    return send(res, 501, {
+      error: 'Не задан ключ FACEIT API: добавьте FACEIT_API_KEY в переменные окружения сервиса FACEIT (Render → cs2demo-faceit → Environment) и перезапустите его',
+    });
   }
   const id = matchId(q.get('match'));
   if (!id) return send(res, 400, { error: 'Не похоже на ссылку на матч FACEIT' });

@@ -322,3 +322,54 @@ def test_vercel_function_errors(mock_faceit):
     mock_faceit.demos = []
     out = run_vercel(mock_faceit.url, "data-key")
     assert out["resolve"][0] == 404 and "30 дней" in out["resolve"][1]["error"]
+
+
+# -- the FACEIT service on Render (scripts/faceit_server.mjs) ------------------------------
+
+RENDER_RUNNER = """
+const { createServer } = await import(process.argv[1]);
+const server = createServer();
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}`;
+const site = 'https://cs2demo.onrender.com';
+const get = async (path, headers = {}, method = 'GET') => {
+  const r = await fetch(base + path, { method, headers });
+  const body = Buffer.from(await r.arrayBuffer());
+  return { status: r.status, cors: r.headers.get('access-control-allow-origin'), body };
+};
+const out = {};
+let r = await get('/api/faceit', { Origin: site });
+out.status = [r.status, r.cors, JSON.parse(r.body)];
+r = await get('/api/faceit', { Origin: site, 'Access-Control-Request-Method': 'GET' }, 'OPTIONS');
+out.preflight = [r.status, r.cors];
+r = await get('/api/faceit?match=' + encodeURIComponent(process.argv[2]), { Origin: site });
+out.resolve = [r.status, r.cors, JSON.parse(r.body)];
+const demo = out.resolve[2].demos?.[0];
+if (demo) { r = await get('/api/faceit' + demo.proxy, { Origin: site }); out.proxy = [r.status, r.cors, r.body.subarray(0, 4).toString('hex')]; }
+r = await get('/api/faceit', { Origin: 'https://evil.example' });
+out.other = [r.status, r.cors];
+out.health = (await get('/healthz')).status;
+out.missing = (await get('/nope')).status;
+out.post = (await get('/api/faceit', {}, 'POST')).status;
+console.log(JSON.stringify(out));
+server.close();
+"""
+
+
+@pytest.mark.skipif(NODE is None, reason="node not available")
+def test_render_faceit_service(mock_faceit):
+    env = {**os.environ, "FACEIT_API_URL": mock_faceit.url, "FACEIT_API_KEY": "data-key",
+           "ALLOWED_ORIGINS": "https://cs2demo.onrender.com/"}
+    env.pop("FACEIT_DOWNLOADS_TOKEN", None)
+    res = subprocess.run([NODE, "--input-type=module", "-e", RENDER_RUNNER,
+                          (ROOT / "scripts/faceit_server.mjs").as_uri(), LINK],
+                         capture_output=True, text=True, env=env, check=True, timeout=60)
+    out = json.loads(res.stdout)
+    site = "https://cs2demo.onrender.com"
+    assert out["status"] == [200, site, {"configured": True}]
+    assert out["preflight"] == [204, site]
+    st, cors, body = out["resolve"]
+    assert st == 200 and cors == site and body["match"]["map"] == "de_mirage"
+    assert out["proxy"] == [200, site, "28b52ffd"]  # the .zst streamed through, readable by the site
+    assert out["other"] == [200, None]  # another site gets no CORS header: the browser blocks it
+    assert out["health"] == 200 and out["missing"] == 404 and out["post"] == 405
