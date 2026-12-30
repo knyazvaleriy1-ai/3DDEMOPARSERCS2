@@ -1,5 +1,6 @@
 // Timeline bar: rounds, kills, highlights and the playhead; click/drag to seek.
 import { COLORS } from './util.js';
+import { CLASSES, KEY_CLASSES } from './review.js';
 
 export class Timeline {
   constructor(canvas, viewer) {
@@ -70,6 +71,18 @@ export class Timeline {
       const x = X(k.tick);
       c.fillStyle = COLORS[k.attackerSide || 'T'] || '#ccc';
       c.fillRect(x - dpr * 0.75, 18 * dpr, 1.5 * dpr, H - 26 * dpr);
+    }
+
+    // The reviewed player's key moves (coach.js), like the move marks of a chess review
+    const review = this.viewer.review;
+    if (review) {
+      for (const m of review.moves) {
+        if (!KEY_CLASSES.has(m.cls)) continue;
+        c.fillStyle = CLASSES[m.cls].color;
+        c.beginPath();
+        c.arc(X(m.tick), 9 * dpr, 3.2 * dpr, 0, Math.PI * 2);
+        c.fill();
+      }
     }
 
     // Playhead

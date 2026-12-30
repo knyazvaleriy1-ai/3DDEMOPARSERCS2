@@ -3,6 +3,7 @@
 // composited into recorded clips, so everything visible here ends up in them.
 import { COLORS, fmtTime, weaponIcon, weaponName } from './util.js';
 import { ICONS } from './icons.js';
+import { CLASSES } from './review.js';
 
 const pathCache = new Map();
 function iconPath(key) {
@@ -55,7 +56,10 @@ export class Hud {
       c.fillRect(0, 0, W, H);
     }
     if (this.options.scorebar) this._scorebar(info, W, s);
-    if (info.banner) this._banner(info.banner, W, s);
+    const wp = this.options.scorebar && info.wp !== null && info.wp !== undefined && info.round;
+    if (wp) this._winBar(info.wp, W, s);
+    if (info.banner) this._banner(info.banner, W, s, wp ? 16 * s : 0);
+    if (info.coach) this._coach(info.coach, W, s);
     if (this.options.killfeed) this._killfeed(info, W, s);
     if (info.pov && info.povState && info.povState.present) this._povHud(info, W, H, s);
     this._kbTop = null;
@@ -261,14 +265,69 @@ export class Hud {
   }
 
   /** POV line under the score: whose eyes, whom we watch after their death, ▶▶ speed. */
-  _banner(b, W, s) {
+  /** The round's win chances under the score, like the evaluation bar of a chess engine. */
+  _winBar(pT, W, s) {
+    const c = this.ctx;
+    const w = 300 * s, h = 12 * s, x = W / 2 - w / 2, y = 57 * s;
+    c.save();
+    c.beginPath();
+    c.roundRect(x, y, w, h, 4 * s);
+    c.clip();
+    c.fillStyle = COLORS.CT;
+    c.fillRect(x, y, w, h);
+    c.fillStyle = COLORS.T;
+    c.fillRect(x, y, w * pT, h);
+    c.restore();
+    this._text(`T ${Math.round(pT * 100)}%`, x + 6 * s, y + h / 2, 9.5 * s, '#141414', 'left', 700);
+    this._text(`${Math.round((1 - pT) * 100)}% CT`, x + w - 6 * s, y + h / 2, 9.5 * s, '#0d1622', 'right', 700);
+  }
+
+  /** The coach's comment on the reviewed player's move (review.js), top left. */
+  _coach(info, W, s) {
+    const { move, age } = info;
+    const cls = CLASSES[move.cls];
+    const c = this.ctx;
+    const alpha = Math.max(0, Math.min(1, age / 0.25, (4.3 - age) / 0.5));
+    if (alpha <= 0) return;
+    c.globalAlpha = alpha;
+    // Left of the score bar (300 wide, centred), under the camera label.
+    const x = 14 * s, y = 46 * s, maxW = Math.max(220 * s, Math.min(440 * s, W / 2 - 150 * s - 26 * s));
+    const r = 15 * s, pad = 10 * s, textX = x + pad + 2 * r + 10 * s;
+    const lines = this._wrap(move.text, maxW - (textX - x) - pad, `500 ${12.5 * s}px ${FONT}`).slice(0, 4);
+    const h = Math.max(2 * r + 2 * pad, pad * 2 + 20 * s + lines.length * 16 * s);
+    this._panel(x, y, maxW, h, 8 * s, 'rgba(10,12,15,0.84)', cls.color);
+    c.beginPath();
+    c.arc(x + pad + r, y + pad + r, r, 0, Math.PI * 2);
+    c.fillStyle = cls.color;
+    c.fill();
+    this._text(cls.icon, x + pad + r, y + pad + r + 0.5 * s, (cls.icon.length > 1 ? 13 : 16) * s, '#ffffff', 'center', 800);
+    this._text(`${cls.label} · ${move.title}`, textX, y + pad + 8 * s, 14 * s, '#ffffff', 'left', 700);
+    lines.forEach((line, i) => this._text(line, textX, y + pad + 28 * s + i * 16 * s, 12.5 * s, '#c9cfda', 'left', 500));
+    c.globalAlpha = 1;
+  }
+
+  /** ``text`` broken into lines no wider than ``width`` in ``font``. */
+  _wrap(text, width, font) {
+    const c = this.ctx;
+    c.font = font;
+    const out = [];
+    let line = '';
+    for (const word of String(text).split(/\s+/)) {
+      const next = line ? `${line} ${word}` : word;
+      if (c.measureText(next).width > width && line) { out.push(line); line = word; } else line = next;
+    }
+    if (line) out.push(line);
+    return out;
+  }
+
+  _banner(b, W, s, shift = 0) {
     const c = this.ctx;
     const ff = b.ff ? `▶▶ ×${b.ff >= 9.5 ? Math.round(b.ff) : b.ff.toFixed(1).replace(/\.0$/, '')}` : '';
     c.font = `600 ${13 * s}px ${FONT}`;
     const tw = c.measureText(b.text).width;
     c.font = `800 ${14 * s}px ${FONT}`;
     const fw = ff ? c.measureText(ff).width + 12 * s : 0;
-    const w = tw + fw + 24 * s, h = 26 * s, x = W / 2 - w / 2, y = 60 * s;
+    const w = tw + fw + 24 * s, h = 26 * s, x = W / 2 - w / 2, y = 60 * s + shift;
     this._panel(x, y, w, h, 6 * s, 'rgba(10,12,15,0.78)', ff ? '#ffb02e' : null);
     this._text(b.text, x + 12 * s, y + h / 2, 13 * s, '#e7e9ee', 'left', 600);
     if (ff) this._text(ff, x + 12 * s + tw + 12 * s, y + h / 2, 14 * s, '#ffb02e', 'left', 800);

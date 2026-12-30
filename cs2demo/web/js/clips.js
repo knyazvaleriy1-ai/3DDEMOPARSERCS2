@@ -52,8 +52,11 @@ export class ClipDirector {
     this.saved = {
       mode: v.mode, focus: v.focus, tick: v.tick, playing: v.playing, clip: v.clip,
       fixed: v.fixedSize, target: v.controls.target.clone(), cam: v.camera.position.clone(), keys: v.settings.keys,
-      voiceHud: v.voiceHud,
+      voiceHud: v.voiceHud, wpBar: v.settings.wpBar, review: v.review,
     };
+    // The chances bar and the coach only when asked for (the review tab's own recordings).
+    v.settings.wpBar = !!this.opts.wpBar;
+    if (!this.opts.coach) v.review = null;
     if (this.opts.keys !== undefined) v.settings.keys = !!this.opts.keys;
     v.voiceHud = this.voiceMode;
     v.pause();
@@ -81,6 +84,8 @@ export class ClipDirector {
     v.externalDriver = false;
     v.settings.keys = s.keys;
     v.voiceHud = s.voiceHud;
+    v.settings.wpBar = s.wpBar;
+    v.review = s.review;
     v.clip = s.clip;
     v.setFixedSize(s.fixed);
     v.tick = s.tick;
