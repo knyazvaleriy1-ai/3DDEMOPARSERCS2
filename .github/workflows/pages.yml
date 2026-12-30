@@ -32,6 +32,9 @@ jobs:
         run: python scripts/build_site.py _site
         env:
           CS2DEMO_DATA: ${{ runner.temp }}/cs2demo-data
+          # The FACEIT link service (e.g. cs2demo-faceit on Render): repository
+          # Settings → Secrets and variables → Actions → Variables. Empty: none.
+          FACEIT_SERVICE_URL: ${{ vars.FACEIT_SERVICE_URL }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site

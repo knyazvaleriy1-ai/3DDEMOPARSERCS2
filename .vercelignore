@@ -1,5 +1,5 @@
-# Vercel only needs the web app, the package (map/model download helpers)
-# and the site build script.
+# Vercel only needs the web app, the package (map/model download helpers),
+# the site build script and the FACEIT function.
 tests/
 wasm/
 docs/

@@ -659,6 +659,8 @@ export class ViewPanel {
         <label class="check"><input type="checkbox" data-s="shadows" ${s.shadows ? 'checked' : ''}> Тени от солнца</label>
         <label class="check"><input type="checkbox" data-s="viewmodel" ${s.viewmodel ? 'checked' : ''}> Оружие в руках (от 1-го лица)</label>
         <label class="check"><input type="checkbox" data-s="detail" ${s.detail ? 'checked' : ''}> Детальные материалы карты</label>
+        <label class="check" title="Шансы T и CT на раунд, как оценка позиции в шахматах (вкладка «Разбор»)">
+          <input type="checkbox" data-s="wpBar" ${s.wpBar ? 'checked' : ''}> Шансы на раунд под табло</label>
         <label class="check"><input type="checkbox" data-s="radar" ${s.radar ? 'checked' : ''}> Радар на полу</label>
         <label class="check"><input type="checkbox" data-s="grid" ${s.grid ? 'checked' : ''}> Сетка 64 юнита</label>
         <label class="check" title="Какие клавиши и кнопки мыши жмёт выбранный игрок. Клавиша K">
@@ -695,6 +697,7 @@ export class ViewPanel {
     this.el.querySelectorAll('[data-s]').forEach((input) => input.addEventListener('input', () => {
       const k = input.dataset.s;
       if (k === 'keys') { this.viewer.setKeys(input.checked); return; }
+      if (k === 'wpBar') { this.viewer.setWpBar(input.checked); return; }
       if (k === 'povFF') { this.viewer.setPovFF(Number(input.value)); return; }
       s[k] = input.type === 'checkbox' ? input.checked : k === 'cutHeight' ? Number(input.value) : input.value;
       if (k === 'roofCut') this.el.querySelector('[data-s=cutHeight]').disabled = s.roofCut !== 'manual';

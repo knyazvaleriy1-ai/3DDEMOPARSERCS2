@@ -11,6 +11,7 @@ import { LiveAudio } from './audio.js';
 import { clamp } from './util.js';
 import { VOICE_MODES, voiceFilter } from './voice.js';
 import { DEATH_HOLD, deathIn, povBanner, povSpeed, spectateTarget } from './pov.js';
+import { moveAt, winChanceAt } from './review.js';
 
 export const POV_FOV = 73.74; // CS2: 90° horizontal at 4:3
 export const FREE_FOV = 55;
@@ -57,9 +58,11 @@ export class Viewer {
       shadows: true, grid: false, radar: false, viewmodel: true, detail: true, holes: true, keys: loadKeysSetting(),
       voice: loadVoiceSetting(),
       povFF: loadPovFF(), // POV: fast-forward the rest of the round after the player dies (0 = off)
+      wpBar: loadWpBar(), // the round's win chances under the score (review.js)
     };
     this.banner = null; // {text, ff} line under the score (POV recordings)
     this.utilityCam = null; // smokes.js UtilityCam: a lineup replay drives the camera
+    this.review = null; // coach.js: {player, moves, coach} — the reviewed player's moves on screen
     this._pov = null; // live POV fast-forward state
     this.voiceHud = null; // voice mode shown by the HUD while recording (else settings.voice)
     this.settings.detail = !this.softwareGL;
@@ -179,6 +182,13 @@ export class Viewer {
   setKeys(on) {
     this.settings.keys = !!on;
     saveKeysSetting(this.settings.keys);
+    this._emit('settings');
+  }
+
+  /** Show the round's win chances under the score (remembered). */
+  setWpBar(on) {
+    this.settings.wpBar = !!on;
+    try { localStorage.setItem(WP_SETTING, on ? '1' : '0'); } catch (_) { /* private mode */ }
     this._emit('settings');
   }
 
@@ -487,7 +497,18 @@ export class Viewer {
       clip: this.clip,
       voice: this._speaking(tick),
       banner: this.banner,
+      wp: this.settings.wpBar ? winChanceAt(d, tick) : null,
+      coach: this._coach(tick),
     });
+  }
+
+  /** The reviewed player's move to comment on right now: {move, age (s)} or null. */
+  _coach(tick) {
+    const r = this.review;
+    if (!r || !r.coach) return null;
+    const rate = this.demo.tickRate;
+    const move = moveAt(r.moves, r.player, tick, rate);
+    return move ? { move, age: (tick - move.tick) / rate + 0.3 } : null;
   }
 
   /** Players heard on voice chat right now: [{name, side, self}] (null: no voice). */
@@ -690,6 +711,11 @@ export class Viewer {
 const KEYS_SETTING = 'cs2demo.keys';
 const VOICE_SETTING = 'cs2demo.voice';
 const POV_FF_SETTING = 'cs2demo.povff';
+const WP_SETTING = 'cs2demo.wpbar';
+
+function loadWpBar() {
+  try { return localStorage.getItem(WP_SETTING) !== '0'; } catch (_) { return true; }
+}
 
 function loadPovFF() {
   try {

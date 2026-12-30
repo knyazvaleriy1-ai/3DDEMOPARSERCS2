@@ -10,6 +10,7 @@ import {
 import { installRenderApi } from './clips.js';
 import { installPovRenderApi } from './pov.js';
 import { SmokesPanel, installSmokeRenderApi } from './smokes.js';
+import { ReviewPanel } from './coach.js';
 import {
   STATIC, demoIdFor, demoName, extractEntry, isArchive, isCompressed, isDemoFile, library, listArchive, parseFile,
 } from './backend.js';
@@ -27,6 +28,7 @@ class App {
     this.timeline = new Timeline($('timeline'), this.viewer);
     this.playersPanel = new PlayersPanel($('tab-players'), this.viewer);
     this.highlightsPanel = new HighlightsPanel($('tab-highlights'), this);
+    this.reviewPanel = new ReviewPanel($('tab-review'), this);
     this.smokesPanel = new SmokesPanel($('tab-smokes'), this);
     this.clipsPanel = new ClipsPanel($('tab-clips'), this);
     this.viewPanel = new ViewPanel($('tab-view'), this.viewer);
@@ -77,6 +79,7 @@ class App {
       `<option value="${i}">${r.knife ? 'Ножевой раунд' : `Раунд ${r.num}`}${r.winner ? ` · ${r.winner}` : ''}</option>`).join('');
     this.playersPanel.reset();
     this.highlightsPanel.reset();
+    this.reviewPanel.reset();
     this.smokesPanel.reset();
     this.clipsPanel.refresh();
     this.viewPanel.render();
@@ -292,11 +295,12 @@ class App {
     if (st.configured) {
       note.innerHTML = `Демо скачается и откроется (FACEIT хранит демо около 30 дней). Можно просто вставить ссылку
         (Ctrl+V) в любом месте. Закладка для страницы матча: <a href="${esc(bookmarklet())}" class="link"
-        title="Перетащите на панель закладок и нажимайте на странице матча FACEIT">CS2 3D ▸</a>`;
+        title="Перетащите на панель закладок и нажимайте на странице матча FACEIT">CS2 3D ▸</a>${st.waking
+  ? '<br>Сервис FACEIT просыпается (бесплатный сервер засыпает без запросов): первая ссылка может занять до минуты.' : ''}`;
     } else if (st.available) {
-      note.textContent = `Для скачивания по ссылке нужен ключ FACEIT API на ${STATIC ? 'сайте (FACEIT_API_KEY в настройках Vercel)' : 'сервере (переменная FACEIT_API_KEY)'}. ${MANUAL_HINT}`;
+      note.textContent = `Для скачивания по ссылке нужен ключ FACEIT API на ${STATIC ? 'сервисе FACEIT (FACEIT_API_KEY в его настройках на Render)' : 'сервере (переменная FACEIT_API_KEY)'}. ${MANUAL_HINT}`;
     } else {
-      note.textContent = `Скачивание по ссылке работает в версии сайта на Vercel или на своём сервере. ${MANUAL_HINT}`;
+      note.textContent = `Скачивание по ссылке работает с сервисом FACEIT (Render, см. README) или на своём сервере. ${MANUAL_HINT}`;
     }
   }
 
@@ -400,6 +404,7 @@ class App {
       document.querySelectorAll('.tab-body').forEach((t) => t.classList.toggle('hidden', t.id !== `tab-${b.dataset.tab}`));
       if (b.dataset.tab === 'clips') this.clipsPanel.refresh();
       if (b.dataset.tab === 'smokes') this.smokesPanel.render();
+      if (b.dataset.tab === 'review') this.reviewPanel.render();
       if (b.dataset.tab === 'view') this.viewPanel.render();
     }));
 
